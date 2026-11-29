@@ -8,7 +8,6 @@ from sklearn.metrics import precision_recall_fscore_support
 
 st.set_page_config(
     page_title="Telemarketing Deposit Prediction | FP Data Mining",
-    page_icon="📊",
     layout="wide"
 )
 
@@ -80,18 +79,16 @@ def to_raw(col_name, scaled_val):
         return (scaled_val * s) + m
     return scaled_val
 
-st.title("📊 Prediksi Keberhasilan Telemarketing Deposito Berjangka")
+st.title("Prediksi Keberhasilan Telemarketing Deposito Berjangka")
 st.caption("Final Project Data Mining — Klasifikasi Imbalanced Data (Random Forest + SMOTE + Hyperparameter Tuning)")
 
 tab1, tab2, tab3 = st.tabs([
-    "1️⃣ Exploratory Data Analysis (EDA)",
-    "2️⃣ Komparasi Skenario & Evaluasi Model",
-    "3️⃣ Simulasi Prediksi & Threshold Tuning"
+    "Exploratory Data Analysis (EDA)",
+    "Komparasi Skenario & Evaluasi Model",
+    "Simulasi Prediksi & Threshold Tuning"
 ])
 
-# ==========================================
-# TAB 1: EXPLORATORY DATA ANALYSIS (FULL-WIDTH)
-# ==========================================
+# TAB 1: EXPLORATORY DATA ANALYSIS 
 with tab1:
     st.subheader("Profil & Eksplorasi Dataset Mentah")
     if df_raw is None:
@@ -159,7 +156,7 @@ with tab1:
             st.plotly_chart(fig_cat, use_container_width=True)
 
         st.markdown("---")
-        st.markdown("### 4. Eksplorasi Fitur Numerik (Perbandingan Sebaran Yes vs No)")
+        st.markdown("### 4. Eksplorasi Fitur Numerik (Perbandingan Pola Yes vs No)")
         num_cols = df_raw.select_dtypes(include=[np.number]).columns.tolist()
         if num_cols:
             sel_num = st.selectbox(
@@ -173,13 +170,33 @@ with tab1:
                 lambda x: "Berlangganan (Yes)" if str(x).lower() == "yes" else "Tidak Berlangganan (No)"
             )
 
+            no_series = df_num_plot[df_num_plot["Status"] == "Tidak Berlangganan (No)"][sel_num]
+            yes_series = df_num_plot[df_num_plot["Status"] == "Berlangganan (Yes)"][sel_num]
+
+            s1, s2, s3, s4 = st.columns(4)
+            s1.metric("Rata-rata (No)", f"{no_series.mean():.2f}")
+            s2.metric("Rata-rata (Yes)", f"{yes_series.mean():.2f}")
+            s3.metric("Nilai Tengah / Median (No)", f"{no_series.median():.2f}")
+            s4.metric("Nilai Tengah / Median (Yes)", f"{yes_series.median():.2f}")
+
+            hide_outliers = st.checkbox(
+                "Fokus pada rentang utama data (sembunyikan 2% outlier ekstrem agar grafik proporsional)",
+                value=True
+            )
+            if hide_outliers:
+                upper_bound = df_num_plot[sel_num].quantile(0.98)
+                lower_bound = df_num_plot[sel_num].quantile(0.01)
+                df_vis = df_num_plot[(df_num_plot[sel_num] >= lower_bound) & (df_num_plot[sel_num] <= upper_bound)]
+            else:
+                df_vis = df_num_plot
+
             fig_num = px.violin(
-                df_num_plot, x=sel_num, y="Status", color="Status",
+                df_vis, x=sel_num, y="Status", color="Status",
                 orientation="h", box=True, points=False,
                 color_discrete_sequence=["#3b528b", "#21918c"],
-                title=f"Pola Sebaran {format_feature_name(sel_num)} — Nasabah Yes vs No"
+                title=f"Sebaran Nilai {format_feature_name(sel_num)} — Nasabah Yes vs No"
             )
-            fig_num.update_traces(meanline_visible=True, opacity=0.8)
+            fig_num.update_traces(meanline_visible=True, opacity=0.85)
             fig_num.update_layout(
                 xaxis_title=format_feature_name(sel_num),
                 yaxis_title="",
@@ -188,80 +205,85 @@ with tab1:
             )
             st.plotly_chart(fig_num, use_container_width=True)
 
-# ==========================================
-# TAB 2: KOMPARASI SKENARIO & EVALUASI (PLOTLY)
-# ==========================================
+# TAB 2: KOMPARASI SKENARIO & EVALUASI 
 with tab2:
-    st.subheader("Perbandingan Performa Skenario 1 – 4 (Train vs Test)")
+    st.subheader("1. Tabel Rekapitulasi Performa Skenario 1 – 4 (Train vs Test)")
     st.dataframe(
         df_comp.style.highlight_max(subset=["Test F1 (Yes)", "ROC-AUC"], color="#d1fae5"),
         use_container_width=True
     )
 
-    col_g1, col_g2 = st.columns(2)
-
-    with col_g1:
-        metrics_plot = ["Train F1 (Yes)", "Test F1 (Yes)", "ROC-AUC"]
-        df_melt = df_comp.melt(id_vars="Skenario", value_vars=metrics_plot, var_name="Metrik", value_name="Skor")
-        fig_bar = px.bar(
-            df_melt, x="Metrik", y="Skor", color="Skenario", barmode="group",
-            text_auto=".3f", color_discrete_sequence=px.colors.qualitative.Vivid,
-            title="Komparasi Train F1, Test F1, dan ROC-AUC"
-        )
-        fig_bar.update_layout(yaxis_range=[0, 1.15], height=430, legend=dict(orientation="h", y=-0.2))
-        st.plotly_chart(fig_bar, use_container_width=True)
-
-    with col_g2:
-        fig_roc = go.Figure()
-        colors = ["#636EFA", "#EF553B", "#00CC96", "#AB63FA"]
-        for idx, (name, (fpr, tpr, auc_score)) in enumerate(artifacts["roc_curves"].items()):
-            fig_roc.add_trace(go.Scatter(
-                x=fpr, y=tpr, mode="lines",
-                name=f"{name} (AUC = {auc_score:.4f})",
-                line=dict(width=2.5, color=colors[idx % len(colors)])
-            ))
-        fig_roc.add_trace(go.Scatter(
-            x=[0, 1], y=[0, 1], mode="lines", name="Random Guess",
-            line=dict(dash="dash", color="gray")
-        ))
-        fig_roc.update_layout(
-            title="Perbandingan Kurva ROC (Skenario 1 – 4)",
-            xaxis_title="False Positive Rate",
-            yaxis_title="True Positive Rate",
-            height=430,
-            legend=dict(orientation="h", y=-0.2)
-        )
-        st.plotly_chart(fig_roc, use_container_width=True)
+    st.markdown("---")
+    st.subheader("2. Komparasi Train F1, Test F1, dan ROC-AUC (Mitigasi Overfitting)")
+    metrics_plot = ["Train F1 (Yes)", "Test F1 (Yes)", "ROC-AUC"]
+    df_melt = df_comp.melt(id_vars="Skenario", value_vars=metrics_plot, var_name="Metrik", value_name="Skor")
+    fig_bar = px.bar(
+        df_melt, x="Metrik", y="Skor", color="Skenario", barmode="group",
+        text_auto=".3f", color_discrete_sequence=px.colors.qualitative.Vivid,
+        title="Perbandingan Skor Evaluasi Utama Antar Skenario (Train vs Test)"
+    )
+    fig_bar.update_layout(
+        yaxis_range=[0, 1.15],
+        height=470,
+        legend=dict(orientation="h", y=1.08, x=0)
+    )
+    st.plotly_chart(fig_bar, use_container_width=True)
 
     st.markdown("---")
-    col_b1, col_b2 = st.columns(2)
+    st.subheader("3. Perbandingan Kurva ROC (Skenario 1 – 4)")
+    fig_roc = go.Figure()
+    colors = ["#636EFA", "#EF553B", "#00CC96", "#AB63FA"]
+    for idx, (name, (fpr, tpr, auc_score)) in enumerate(artifacts["roc_curves"].items()):
+        fig_roc.add_trace(go.Scatter(
+            x=fpr, y=tpr, mode="lines",
+            name=f"{name} (AUC = {auc_score:.4f})",
+            line=dict(width=3, color=colors[idx % len(colors)])
+        ))
+    fig_roc.add_trace(go.Scatter(
+        x=[0, 1], y=[0, 1], mode="lines", name="Random Guess (AUC = 0.5000)",
+        line=dict(dash="dash", color="gray")
+    ))
+    fig_roc.update_layout(
+        title="Receiver Operating Characteristic (ROC) Curve",
+        xaxis_title="False Positive Rate (1 - Specificity)",
+        yaxis_title="True Positive Rate (Sensitivity / Recall)",
+        height=480,
+        legend=dict(orientation="h", y=1.08, x=0)
+    )
+    st.plotly_chart(fig_roc, use_container_width=True)
 
-    with col_b1:
-        sel_scen = st.selectbox("Pilih Skenario untuk Confusion Matrix:", list(artifacts["confusion_matrices"].keys()), index=3)
-        cm = artifacts["confusion_matrices"][sel_scen]
-        fig_cm = px.imshow(
-            cm, text_auto=True, color_continuous_scale="Blues",
-            x=["Prediksi: No (0)", "Prediksi: Yes (1)"],
-            y=["Aktual: No (0)", "Aktual: Yes (1)"],
-            title=f"Confusion Matrix — {sel_scen}"
-        )
-        fig_cm.update_layout(height=420, coloraxis_showscale=False)
-        st.plotly_chart(fig_cm, use_container_width=True)
+    st.markdown("---")
+    st.subheader("4. Confusion Matrix per Skenario Model")
+    sel_scen = st.selectbox("Pilih Skenario Model:", list(artifacts["confusion_matrices"].keys()), index=3)
+    cm = artifacts["confusion_matrices"][sel_scen]
+    fig_cm = px.imshow(
+        cm, text_auto=True, color_continuous_scale="Blues",
+        x=["Prediksi: No (0)", "Prediksi: Yes (1)"],
+        y=["Aktual: No (0)", "Aktual: Yes (1)"],
+        title=f"Confusion Matrix — {sel_scen}"
+    )
+    fig_cm.update_traces(textfont_size=16)
+    fig_cm.update_layout(height=450, coloraxis_showscale=False)
+    st.plotly_chart(fig_cm, use_container_width=True)
 
-    with col_b2:
-        feat_imp = pd.Series(artifacts["feature_importances"], index=artifacts["feature_names"]).sort_values(ascending=True).tail(15)
-        df_fi = pd.DataFrame({"Fitur": feat_imp.index, "Importance": feat_imp.values})
-        fig_fi = px.bar(
-            df_fi, x="Importance", y="Fitur", orientation="h",
-            text_auto=".3f", color="Importance", color_continuous_scale="Tealgrn",
-            title="Top 15 Fitur Paling Berpengaruh (Model Final)"
-        )
-        fig_fi.update_layout(height=450, coloraxis_showscale=False)
-        st.plotly_chart(fig_fi, use_container_width=True)
+    st.markdown("---")
+    st.subheader("5. Top 15 Fitur Paling Berpengaruh (Model Final: SMOTE + Tuned)")
+    feat_imp = pd.Series(artifacts["feature_importances"], index=artifacts["feature_names"]).sort_values(ascending=True).tail(15)
+    df_fi = pd.DataFrame({"Fitur": feat_imp.index, "Importance": feat_imp.values})
+    fig_fi = px.bar(
+        df_fi, x="Importance", y="Fitur", orientation="h",
+        text_auto=".4f", color="Importance", color_continuous_scale="Tealgrn",
+        title="Peringkat Kontribusi Fitur Terhadap Prediksi Deposito Berjangka"
+    )
+    fig_fi.update_layout(
+        xaxis_title="Skor Importance (Gini Importance)",
+        yaxis_title="",
+        height=520,
+        coloraxis_showscale=False
+    )
+    st.plotly_chart(fig_fi, use_container_width=True)
 
-# ==========================================
-# TAB 3: SIMULASI PREDIKSI (NILAI ASLI & USER-FRIENDLY)
-# ==========================================
+# TAB 3: SIMULASI PREDIKSI & THRESHOLD TUNING 
 with tab3:
     st.subheader("1. Optimasi Probability Threshold (Strategi Operasional Telemarketing)")
     st.write("Geser ambang batas probabilitas untuk melihat dampaknya terhadap ketepatan panggilan (**Precision**) dan jumlah calon nasabah yang tertangkap (**Recall**).")
