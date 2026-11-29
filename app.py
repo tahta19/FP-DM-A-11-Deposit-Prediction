@@ -4,7 +4,7 @@ import numpy as np
 import joblib
 import plotly.express as px
 import plotly.graph_objects as go
-from sklearn.metrics import precision_recall_fscore_support, accuracy_score
+from sklearn.metrics import precision_recall_fscore_support
 
 st.set_page_config(
     page_title="Telemarketing Deposit Prediction | FP Data Mining",
@@ -13,6 +13,32 @@ st.set_page_config(
 )
 
 RAW_DATA_PATH = "FP-DM-A-11-DATASET.csv"
+
+FEATURE_LABELS = {
+    "age": "Usia Nasabah (age)",
+    "job": "Jenis Pekerjaan (job)",
+    "marital": "Status Pernikahan (marital)",
+    "education": "Tingkat Pendidikan (education)",
+    "default": "Status Kredit Macet (default)",
+    "housing": "Kepemilikan Kredit Rumah / KPR (housing)",
+    "loan": "Kepemilikan Pinjaman Pribadi (loan)",
+    "contact": "Jenis Kanal Kontak (contact)",
+    "month": "Bulan Kontak Terakhir (month)",
+    "day_of_week": "Hari Kontak Terakhir (day_of_week)",
+    "duration": "Durasi Panggilan Terakhir dalam Detik (duration)",
+    "campaign": "Jumlah Panggilan pada Kampanye Ini (campaign)",
+    "pdays": "Jeda Hari Sejak Kontak Sebelumnya (pdays)",
+    "previous": "Jumlah Kontak Sebelum Kampanye Ini (previous)",
+    "poutcome": "Hasil Kampanye Pemasaran Sebelumnya (poutcome)",
+    "emp.var.rate": "Tingkat Variasi Tenaga Kerja (emp.var.rate)",
+    "cons.price.idx": "Indeks Harga Konsumen / CPI (cons.price.idx)",
+    "cons.conf.idx": "Indeks Kepercayaan Konsumen (cons.conf.idx)",
+    "euribor3m": "Suku Bunga Euribor 3 Bulan (euribor3m)",
+    "nr.employed": "Jumlah Tenaga Kerja Nasional (nr.employed)"
+}
+
+def format_feature_name(col):
+    return FEATURE_LABELS.get(col, f"{col.replace('_', ' ').title()} ({col})")
 
 @st.cache_data
 def load_raw_data(path):
@@ -35,7 +61,6 @@ df_raw = load_raw_data(RAW_DATA_PATH)
 df_comp = load_comparison()
 model, artifacts = load_model_and_artifacts()
 
-# Hitung mean & std dari dataset mentah untuk konversi otomatis Nilai Asli <-> StandardScaler
 scaler_stats = {}
 if df_raw is not None:
     for col in df_raw.select_dtypes(include=[np.number]).columns:
@@ -65,7 +90,7 @@ tab1, tab2, tab3 = st.tabs([
 ])
 
 # ==========================================
-# TAB 1: EXPLORATORY DATA ANALYSIS (PLOTLY)
+# TAB 1: EXPLORATORY DATA ANALYSIS (FULL-WIDTH)
 # ==========================================
 with tab1:
     st.subheader("Profil & Eksplorasi Dataset Mentah")
@@ -79,63 +104,93 @@ with tab1:
         imbalance_ratio = maj_count / min_count
 
         c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Total Observasi", f"{total_rows:,}")
-        c2.metric("Jumlah Fitur Awal", f"{total_cols}")
+        c1.metric("Total Observasi", f"{total_rows:,} Nasabah")
+        c2.metric("Jumlah Fitur Awal", f"{total_cols} Kolom")
         c3.metric("Proporsi Minoritas (Yes)", f"{(min_count / total_rows) * 100:.2f}%")
         c4.metric("Imbalance Ratio (IR)", f"{imbalance_ratio:.2f} : 1")
 
         st.markdown("---")
-        col_left, col_right = st.columns([1, 1.35])
-
-        with col_left:
-            df_target_plot = pd.DataFrame({
-                "Status": class_counts.index.astype(str),
-                "Jumlah": class_counts.values,
-                "Persentase": [f"{v / total_rows * 100:.1f}%" for v in class_counts.values]
-            })
-            fig_imb = px.bar(
-                df_target_plot, x="Status", y="Jumlah", text="Persentase",
-                color="Status", color_discrete_sequence=["#3b528b", "#21918c"],
-                title="Distribusi Kelas Target (Imbalanced Data)"
-            )
-            fig_imb.update_traces(textposition="outside")
-            fig_imb.update_layout(showlegend=False, yaxis_range=[0, maj_count * 1.18], height=370)
-            st.plotly_chart(fig_imb, use_container_width=True)
-
-        with col_right:
-            st.markdown("**Cuplikan Dataset Mentah (10 Baris Pertama)**")
-            st.dataframe(df_raw.head(10), use_container_width=True, height=325)
+        st.markdown("### 1. Cuplikan Dataset Mentah")
+        st.dataframe(df_raw.head(10), use_container_width=True)
 
         st.markdown("---")
-        st.markdown("**Eksplorasi Interaktif Fitur Terhadap Keputusan Deposito**")
+        st.markdown("### 2. Distribusi Kelas Target (Ketidakseimbangan Data)")
+        df_target_plot = pd.DataFrame({
+            "Keputusan Nasabah": ["Tidak Berlangganan (No)" if str(k).lower() == "no" else "Berlangganan (Yes)" for k in class_counts.index],
+            "Jumlah Nasabah": class_counts.values,
+            "Persentase": [f"{v / total_rows * 100:.2f}%" for v in class_counts.values]
+        })
+        fig_imb = px.bar(
+            df_target_plot, x="Keputusan Nasabah", y="Jumlah Nasabah", text="Persentase",
+            color="Keputusan Nasabah", color_discrete_sequence=["#3b528b", "#21918c"],
+            title="Perbandingan Jumlah Nasabah yang Menolak vs Berlangganan Deposito"
+        )
+        fig_imb.update_traces(textposition="outside", width=0.45)
+        fig_imb.update_layout(showlegend=False, yaxis_range=[0, maj_count * 1.18], height=420)
+        st.plotly_chart(fig_imb, use_container_width=True)
+
+        st.markdown("---")
+        st.markdown("### 3. Eksplorasi Fitur Kategorikal (Rasio Keberhasilan per Kategori)")
         cat_cols = df_raw.select_dtypes(include=["object", "category"]).columns.drop(target_col, errors="ignore").tolist()
+        if cat_cols:
+            sel_cat = st.selectbox(
+                "Pilih Variabel Kategorikal:",
+                options=cat_cols,
+                format_func=format_feature_name,
+                index=0
+            )
+            ct = pd.crosstab(df_raw[sel_cat], df_raw[target_col], normalize="index").reset_index()
+            ct_melt = ct.melt(id_vars=sel_cat, var_name="Target", value_name="Proporsi")
+            ct_melt["Persentase (%)"] = (ct_melt["Proporsi"] * 100).round(2)
+            ct_melt["Status"] = ct_melt["Target"].apply(lambda x: "Berlangganan (Yes)" if str(x).lower() == "yes" else "Tidak Berlangganan (No)")
+
+            fig_cat = px.bar(
+                ct_melt, x=sel_cat, y="Persentase (%)", color="Status",
+                barmode="group", text_auto=".1f",
+                color_discrete_sequence=["#3b528b", "#21918c"],
+                title=f"Perbandingan Persentase Keputusan Deposito Berdasarkan {format_feature_name(sel_cat)}"
+            )
+            fig_cat.update_layout(
+                xaxis_title=format_feature_name(sel_cat),
+                yaxis_title="Persentase dalam Kategori (%)",
+                height=460,
+                legend=dict(orientation="h", y=1.08, x=0)
+            )
+            st.plotly_chart(fig_cat, use_container_width=True)
+
+        st.markdown("---")
+        st.markdown("### 4. Eksplorasi Fitur Numerik (Sebaran Histogram Yes vs No)")
         num_cols = df_raw.select_dtypes(include=[np.number]).columns.tolist()
+        if num_cols:
+            sel_num = st.selectbox(
+                "Pilih Variabel Numerik:",
+                options=num_cols,
+                format_func=format_feature_name,
+                index=0
+            )
+            df_num_plot = df_raw[[sel_num, target_col]].dropna().copy()
+            df_num_plot["Status"] = df_num_plot[target_col].apply(
+                lambda x: "Berlangganan (Yes)" if str(x).lower() == "yes" else "Tidak Berlangganan (No)"
+            )
 
-        exp_c1, exp_c2 = st.columns(2)
-        with exp_c1:
-            if cat_cols:
-                sel_cat = st.selectbox("Pilih Fitur Kategorikal:", cat_cols, index=0)
-                ct = pd.crosstab(df_raw[sel_cat], df_raw[target_col], normalize="index").reset_index()
-                ct_melt = ct.melt(id_vars=sel_cat, var_name="Target", value_name="Proporsi")
-                ct_melt["Proporsi (%)"] = (ct_melt["Proporsi"] * 100).round(2)
-                fig_cat = px.bar(
-                    ct_melt, x=sel_cat, y="Proporsi (%)", color="Target",
-                    barmode="stack", color_discrete_sequence=["#3b528b", "#21918c"],
-                    title=f"Proporsi Keberhasilan Berdasarkan {sel_cat}"
-                )
-                fig_cat.update_layout(height=400)
-                st.plotly_chart(fig_cat, use_container_width=True)
+            fig_num = px.histogram(
+                df_num_plot, x=sel_num, color="Status",
+                barmode="overlay", histnorm="percent", nbins=35, opacity=0.68,
+                color_discrete_sequence=["#3b528b", "#21918c"],
+                title=f"Distribusi Frekuensi (%) {format_feature_name(sel_num)} — Nasabah Yes vs No"
+            )
+            mean_no = df_num_plot[df_num_plot["Status"] == "Tidak Berlangganan (No)"][sel_num].mean()
+            mean_yes = df_num_plot[df_num_plot["Status"] == "Berlangganan (Yes)"][sel_num].mean()
+            fig_num.add_vline(x=mean_no, line_dash="dash", line_color="#3b528b", annotation_text=f"Rata-rata No: {mean_no:.2f}", annotation_position="top left")
+            fig_num.add_vline(x=mean_yes, line_dash="dash", line_color="#157a75", annotation_text=f"Rata-rata Yes: {mean_yes:.2f}", annotation_position="top right")
 
-        with exp_c2:
-            if num_cols:
-                sel_num = st.selectbox("Pilih Fitur Numerik:", num_cols, index=0)
-                fig_num = px.box(
-                    df_raw, x=target_col, y=sel_num, color=target_col,
-                    color_discrete_sequence=["#3b528b", "#21918c"],
-                    title=f"Sebaran Nilai {sel_num} Berdasarkan Target"
-                )
-                fig_num.update_layout(showlegend=False, height=400)
-                st.plotly_chart(fig_num, use_container_width=True)
+            fig_num.update_layout(
+                xaxis_title=format_feature_name(sel_num),
+                yaxis_title="Proporsi Nasabah (%)",
+                height=460,
+                legend=dict(orientation="h", y=1.08, x=0)
+            )
+            st.plotly_chart(fig_num, use_container_width=True)
 
 # ==========================================
 # TAB 2: KOMPARASI SKENARIO & EVALUASI (PLOTLY)
