@@ -159,7 +159,7 @@ with tab1:
             st.plotly_chart(fig_cat, use_container_width=True)
 
         st.markdown("---")
-        st.markdown("### 4. Eksplorasi Fitur Numerik (Sebaran Histogram Yes vs No)")
+        st.markdown("### 4. Eksplorasi Fitur Numerik (Perbandingan Sebaran Yes vs No)")
         num_cols = df_raw.select_dtypes(include=[np.number]).columns.tolist()
         if num_cols:
             sel_num = st.selectbox(
@@ -173,22 +173,18 @@ with tab1:
                 lambda x: "Berlangganan (Yes)" if str(x).lower() == "yes" else "Tidak Berlangganan (No)"
             )
 
-            fig_num = px.histogram(
-                df_num_plot, x=sel_num, color="Status",
-                barmode="overlay", histnorm="percent", nbins=35, opacity=0.68,
+            fig_num = px.violin(
+                df_num_plot, x=sel_num, y="Status", color="Status",
+                orientation="h", box=True, points=False,
                 color_discrete_sequence=["#3b528b", "#21918c"],
-                title=f"Distribusi Frekuensi (%) {format_feature_name(sel_num)} — Nasabah Yes vs No"
+                title=f"Pola Sebaran {format_feature_name(sel_num)} — Nasabah Yes vs No"
             )
-            mean_no = df_num_plot[df_num_plot["Status"] == "Tidak Berlangganan (No)"][sel_num].mean()
-            mean_yes = df_num_plot[df_num_plot["Status"] == "Berlangganan (Yes)"][sel_num].mean()
-            fig_num.add_vline(x=mean_no, line_dash="dash", line_color="#3b528b", annotation_text=f"Rata-rata No: {mean_no:.2f}", annotation_position="top left")
-            fig_num.add_vline(x=mean_yes, line_dash="dash", line_color="#157a75", annotation_text=f"Rata-rata Yes: {mean_yes:.2f}", annotation_position="top right")
-
+            fig_num.update_traces(meanline_visible=True, opacity=0.8)
             fig_num.update_layout(
                 xaxis_title=format_feature_name(sel_num),
-                yaxis_title="Proporsi Nasabah (%)",
-                height=460,
-                legend=dict(orientation="h", y=1.08, x=0)
+                yaxis_title="",
+                showlegend=False,
+                height=420
             )
             st.plotly_chart(fig_num, use_container_width=True)
 
