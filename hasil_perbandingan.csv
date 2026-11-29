@@ -1,0 +1,5 @@
+Skenario,Train Acc,Test Acc,Train F1 (Yes),Test F1 (Yes),F1 Gap,Precision (Yes),Recall (Yes),ROC-AUC
+Skenario 1: Normal,0.9911,0.8924,0.9594,0.3923,0.5671,0.5396,0.3082,0.7734
+Skenario 2: SMOTE,0.9948,0.8742,0.9948,0.4251,0.5697,0.4382,0.4127,0.7678
+Skenario 3: Random Undersampling,0.9949,0.7768,0.9949,0.409,0.5859,0.2915,0.6853,0.7895
+Skenario 4: SMOTE + Tuned,0.8871,0.8808,0.5416,0.5182,0.0235,0.4757,0.569,0.801
