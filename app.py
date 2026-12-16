@@ -15,6 +15,7 @@ RAW_DATA_PATH = "FP-DM-A-11-DATASET.csv"
 
 FEATURE_LABELS = {
     "age": "Usia Nasabah (age)",
+    "age_group": "Kelompok Usia Nasabah (age_group)",
     "job": "Jenis Pekerjaan (job)",
     "marital": "Status Pernikahan (marital)",
     "education": "Tingkat Pendidikan (education)",
@@ -127,8 +128,29 @@ with tab1:
         st.plotly_chart(fig_imb, use_container_width=True)
 
         st.markdown("---")
-        st.markdown("### 3. Eksplorasi Fitur Kategorikal (Rasio Keberhasilan per Kategori)")
-        cat_cols = df_raw.select_dtypes(include=["object", "category"]).columns.drop(target_col, errors="ignore").tolist()
+        st.markdown("### 3. Eksplorasi Fitur Kategorikal & Kelompok Usia (Rasio Keberhasilan per Kategori)")
+
+        df_eda = df_raw.copy()
+        age_labels = [
+            "< 25 Tahun (Muda)",
+            "25–34 Tahun (Dewasa Awal)",
+            "35–44 Tahun (Produktif)",
+            "45–54 Tahun (Mapan)",
+            "55–64 Tahun (Pra-Pensiun)",
+            "≥ 65 Tahun (Lansia)"
+        ]
+        if "age" in df_eda.columns:
+            df_eda["age_group"] = pd.cut(
+                df_eda["age"],
+                bins=[0, 24, 34, 44, 54, 64, 120],
+                labels=age_labels
+            )
+
+        cat_cols = df_eda.select_dtypes(include=["object", "category"]).columns.drop(target_col, errors="ignore").tolist()
+        if "age_group" in cat_cols:
+            cat_cols.remove("age_group")
+            cat_cols.insert(0, "age_group")
+
         if cat_cols:
             sel_cat = st.selectbox(
                 "Pilih Variabel Kategorikal:",
@@ -136,10 +158,12 @@ with tab1:
                 format_func=format_feature_name,
                 index=0
             )
-            ct = pd.crosstab(df_raw[sel_cat], df_raw[target_col], normalize="index").reset_index()
+            ct = pd.crosstab(df_eda[sel_cat], df_eda[target_col], normalize="index").reset_index()
             ct_melt = ct.melt(id_vars=sel_cat, var_name="Target", value_name="Proporsi")
             ct_melt["Persentase (%)"] = (ct_melt["Proporsi"] * 100).round(2)
-            ct_melt["Status"] = ct_melt["Target"].apply(lambda x: "Berlangganan (Yes)" if str(x).lower() == "yes" else "Tidak Berlangganan (No)")
+            ct_melt["Status"] = ct_melt["Target"].apply(
+                lambda x: "Berlangganan (Yes)" if str(x).lower() == "yes" else "Tidak Berlangganan (No)"
+            )
 
             fig_cat = px.bar(
                 ct_melt, x=sel_cat, y="Persentase (%)", color="Status",
@@ -147,6 +171,8 @@ with tab1:
                 color_discrete_sequence=["#3b528b", "#21918c"],
                 title=f"Perbandingan Persentase Keputusan Deposito Berdasarkan {format_feature_name(sel_cat)}"
             )
+            if sel_cat == "age_group":
+                fig_cat.update_xaxes(categoryorder="array", categoryarray=age_labels)
             fig_cat.update_layout(
                 xaxis_title=format_feature_name(sel_cat),
                 yaxis_title="Persentase dalam Kategori (%)",
@@ -156,8 +182,9 @@ with tab1:
             st.plotly_chart(fig_cat, use_container_width=True)
 
         st.markdown("---")
-        st.markdown("### 4. Eksplorasi Fitur Numerik (Perbandingan Pola Yes vs No)")
-        num_cols = df_raw.select_dtypes(include=[np.number]).columns.tolist()
+        st.markdown("### 4. Eksplorasi Fitur Numerik (Diagram Garis Tren Pola Yes vs No)")
+        num_cols = [c for c in df_raw.select_dtypes(include=[np.number]).columns.tolist() if c != "age"]
+
         if num_cols:
             sel_num = st.selectbox(
                 "Pilih Variabel Numerik:",
@@ -170,8 +197,19 @@ with tab1:
                 lambda x: "Berlangganan (Yes)" if str(x).lower() == "yes" else "Tidak Berlangganan (No)"
             )
 
-            no_series = df_num_plot[df_num_plot["Status"] == "Tidak Berlangganan (No)"][sel_num]
-            yes_series = df_num_plot[df_num_plot["Status"] == "Berlangganan (Yes)"][sel_num]
+            # Pengecualian outlier (persentil 1% - 95%) agar pola tren utama terlihat jelas
+            q_low = df_num_plot[sel_num].quantile(0.01)
+            q_high = df_num_plot[sel_num].quantile(0.95)
+            df_clean_vis = df_num_plot[(df_num_plot[sel_num] >= q_low) & (df_num_plot[sel_num] <= q_high)].copy()
+
+            # Penyesuaian khusus untuk variabel diskrit yang sangat terkonsentrasi pada nilai 0 (mis. previous)
+            if df_clean_vis[sel_num].nunique() <= 1:
+                q_low = df_num_plot[sel_num].min()
+                q_high = df_num_plot[sel_num].quantile(0.99)
+                df_clean_vis = df_num_plot[(df_num_plot[sel_num] >= q_low) & (df_num_plot[sel_num] <= q_high)].copy()
+
+            no_series = df_clean_vis[df_clean_vis["Status"] == "Tidak Berlangganan (No)"][sel_num]
+            yes_series = df_clean_vis[df_clean_vis["Status"] == "Berlangganan (Yes)"][sel_num]
 
             s1, s2, s3, s4 = st.columns(4)
             s1.metric("Rata-rata (No)", f"{no_series.mean():.2f}")
@@ -179,31 +217,53 @@ with tab1:
             s3.metric("Nilai Tengah / Median (No)", f"{no_series.median():.2f}")
             s4.metric("Nilai Tengah / Median (Yes)", f"{yes_series.median():.2f}")
 
-            hide_outliers = st.checkbox(
-                "Fokus pada rentang utama data (sembunyikan 2% outlier ekstrem agar grafik proporsional)",
-                value=True
-            )
-            if hide_outliers:
-                upper_bound = df_num_plot[sel_num].quantile(0.98)
-                lower_bound = df_num_plot[sel_num].quantile(0.01)
-                df_vis = df_num_plot[(df_num_plot[sel_num] >= lower_bound) & (df_num_plot[sel_num] <= upper_bound)]
-            else:
-                df_vis = df_num_plot
+            unique_vals = sorted(df_clean_vis[sel_num].unique())
+            line_rows = []
 
-            fig_num = px.violin(
-                df_vis, x=sel_num, y="Status", color="Status",
-                orientation="h", box=True, points=False,
+            if len(unique_vals) <= 15:
+                for status_label, grp in df_clean_vis.groupby("Status"):
+                    counts = grp[sel_num].value_counts().reindex(unique_vals, fill_value=0)
+                    pct = (counts / len(grp)) * 100
+                    for val_x, val_pct in pct.items():
+                        line_rows.append({
+                            "Nilai": val_x,
+                            "Proporsi Nasabah (%)": round(val_pct, 2),
+                            "Status": status_label
+                        })
+            else:
+                bins = min(15, max(6, len(unique_vals) // 2))
+                df_clean_vis["bin_val"] = pd.cut(df_clean_vis[sel_num], bins=bins)
+                for status_label, grp in df_clean_vis.groupby("Status"):
+                    counts = grp["bin_val"].value_counts().sort_index()
+                    pct = (counts / len(grp)) * 100
+                    for interval, val_pct in pct.items():
+                        line_rows.append({
+                            "Nilai": round(interval.mid, 2),
+                            "Proporsi Nasabah (%)": round(val_pct, 2),
+                            "Status": status_label
+                        })
+
+            df_line = pd.DataFrame(line_rows).sort_values("Nilai")
+
+            fig_num = px.line(
+                df_line, x="Nilai", y="Proporsi Nasabah (%)", color="Status",
+                markers=True,
                 color_discrete_sequence=["#3b528b", "#21918c"],
-                title=f"Sebaran Nilai {format_feature_name(sel_num)} — Nasabah Yes vs No"
+                title=f"Tren Distribusi Proporsi {format_feature_name(sel_num)} — Nasabah Yes vs No"
             )
-            fig_num.update_traces(meanline_visible=True, opacity=0.85)
+            fig_num.update_traces(line=dict(width=3), marker=dict(size=8))
             fig_num.update_layout(
                 xaxis_title=format_feature_name(sel_num),
-                yaxis_title="",
-                showlegend=False,
-                height=420
+                yaxis_title="Proporsi dalam Kelompok (%)",
+                height=430,
+                legend=dict(orientation="h", y=1.08, x=0)
             )
             st.plotly_chart(fig_num, use_container_width=True)
+            st.info(
+                f"**Keterangan Visualisasi:** Grafik garis/titik di atas menampilkan distribusi proporsi relatif (%) "
+                f"pada rentang utama data (**{df_clean_vis[sel_num].min():.2f} – {df_clean_vis[sel_num].max():.2f}**) "
+                f"dengan **tidak memasukkan nilai outlier ekstrem** agar pola perbandingan antara kelompok nasabah *Yes* dan *No* lebih mudah dipahami."
+            )
 
 # TAB 2: KOMPARASI SKENARIO & EVALUASI 
 with tab2:
