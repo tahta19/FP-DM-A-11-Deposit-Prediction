@@ -81,7 +81,7 @@ def to_raw(col_name, scaled_val):
     return scaled_val
 
 st.title("Prediksi Keberhasilan Telemarketing Deposito Berjangka")
-st.caption("Final Project Data Mining — Klasifikasi Imbalanced Data (Random Forest + SMOTE + Hyperparameter Tuning)")
+st.caption("Final Project Data Mining - Klasifikasi Imbalanced Data (Random Forest + SMOTE + Hyperparameter Tuning)")
 
 tab1, tab2, tab3 = st.tabs([
     "Exploratory Data Analysis (EDA)",
@@ -89,7 +89,7 @@ tab1, tab2, tab3 = st.tabs([
     "Simulasi Prediksi & Threshold Tuning"
 ])
 
-# TAB 1: EXPLORATORY DATA ANALYSIS 
+# Tab 1: Exploratory Data Analysis
 with tab1:
     st.subheader("Profil & Eksplorasi Dataset Mentah")
     if df_raw is None:
@@ -133,11 +133,11 @@ with tab1:
         df_eda = df_raw.copy()
         age_labels = [
             "< 25 Tahun (Muda)",
-            "25–34 Tahun (Dewasa Awal)",
-            "35–44 Tahun (Produktif)",
-            "45–54 Tahun (Mapan)",
-            "55–64 Tahun (Pra-Pensiun)",
-            "≥ 65 Tahun (Lansia)"
+            "25-34 Tahun (Dewasa Awal)",
+            "35-44 Tahun (Produktif)",
+            "45-54 Tahun (Mapan)",
+            "55-64 Tahun (Pra-Pensiun)",
+            ">= 65 Tahun (Lansia)"
         ]
         if "age" in df_eda.columns:
             df_eda["age_group"] = pd.cut(
@@ -199,17 +199,14 @@ with tab1:
 
             extra_note = ""
             if sel_num == "pdays":
-                # Kecualikan kode sentinel 999 (belum pernah dihubungi) agar jeda hari asli terbaca jelas
                 never_contacted = int((df_num_plot[sel_num] == 999).sum())
                 df_clean_vis = df_num_plot[df_num_plot[sel_num] != 999].copy()
                 extra_note = f" Selain itu, sebanyak **{never_contacted:,} nasabah** berkode `999` (belum pernah dihubungi sebelumnya) dikecualikan agar jeda hari kontak aktual terbaca jelas."
             else:
-                # Pengecualian outlier (persentil 1% - 95%) agar pola tren utama terlihat jelas
                 q_low = df_num_plot[sel_num].quantile(0.01)
                 q_high = df_num_plot[sel_num].quantile(0.95)
                 df_clean_vis = df_num_plot[(df_num_plot[sel_num] >= q_low) & (df_num_plot[sel_num] <= q_high)].copy()
 
-                # Penyesuaian khusus untuk variabel diskrit yang sangat terkonsentrasi pada nilai 0 (mis. previous)
                 if df_clean_vis[sel_num].nunique() <= 1:
                     q_low = df_num_plot[sel_num].min()
                     q_high = df_num_plot[sel_num].quantile(0.99)
@@ -257,22 +254,20 @@ with tab1:
                 "Berlangganan (Yes)": "#21918c"
             }
 
-            if len(unique_vals) <= 15:
-                # Variabel numerik diskrit (mis. previous, campaign) lebih akurat memakai Grouped Bar Chart
-                df_line["Nilai (Kategori)"] = df_line["Nilai"].astype(str)
+            if sel_num in ["campaign", "previous"]:
+                df_line["Nilai (Kategori)"] = df_line["Nilai"].astype(int).astype(str)
                 fig_num = px.bar(
                     df_line, x="Nilai (Kategori)", y="Proporsi Nasabah (%)", color="Status",
                     barmode="group", text_auto=".1f",
                     color_discrete_map=color_map,
-                    title=f"Distribusi Proporsi {format_feature_name(sel_num)} — Nasabah Yes vs No"
+                    title=f"Distribusi Proporsi {format_feature_name(sel_num)} - Nasabah Yes vs No"
                 )
             else:
-                # Variabel numerik kontinu memakai Line Chart dengan markers
                 fig_num = px.line(
                     df_line, x="Nilai", y="Proporsi Nasabah (%)", color="Status",
                     markers=True,
                     color_discrete_map=color_map,
-                    title=f"Tren Distribusi Proporsi {format_feature_name(sel_num)} — Nasabah Yes vs No"
+                    title=f"Tren Distribusi Proporsi {format_feature_name(sel_num)} - Nasabah Yes vs No"
                 )
                 fig_num.update_traces(line=dict(width=3), marker=dict(size=8))
 
@@ -286,13 +281,13 @@ with tab1:
             st.plotly_chart(fig_num, use_container_width=True)
             st.info(
                 f"**Keterangan Visualisasi:** Grafik di atas menampilkan distribusi proporsi relatif (%) "
-                f"pada rentang utama data (**{df_clean_vis[sel_num].min():.2f} – {df_clean_vis[sel_num].max():.2f}**) "
+                f"pada rentang utama data (**{df_clean_vis[sel_num].min():.2f} - {df_clean_vis[sel_num].max():.2f}**) "
                 f"dengan **tidak memasukkan nilai outlier ekstrem** agar pola perbandingan antara kelompok nasabah *Yes* dan *No* lebih mudah dipahami.{extra_note}"
             )
 
-# TAB 2: KOMPARASI SKENARIO & EVALUASI 
+# Tab 2: Komparasi Skenario & Evaluasi
 with tab2:
-    st.subheader("1. Tabel Rekapitulasi Performa Skenario 1 – 4 (Train vs Test)")
+    st.subheader("1. Tabel Rekapitulasi Performa Skenario 1 - 4 (Train vs Test)")
     st.dataframe(
         df_comp.style.highlight_max(subset=["Test F1 (Yes)", "ROC-AUC"], color="#d1fae5"),
         use_container_width=True
@@ -315,7 +310,7 @@ with tab2:
     st.plotly_chart(fig_bar, use_container_width=True)
 
     st.markdown("---")
-    st.subheader("3. Perbandingan Kurva ROC (Skenario 1 – 4)")
+    st.subheader("3. Perbandingan Kurva ROC (Skenario 1 - 4)")
     fig_roc = go.Figure()
     colors = ["#636EFA", "#EF553B", "#00CC96", "#AB63FA"]
     for idx, (name, (fpr, tpr, auc_score)) in enumerate(artifacts["roc_curves"].items()):
@@ -345,7 +340,7 @@ with tab2:
         cm, text_auto=True, color_continuous_scale="Blues",
         x=["Prediksi: No (0)", "Prediksi: Yes (1)"],
         y=["Aktual: No (0)", "Aktual: Yes (1)"],
-        title=f"Confusion Matrix — {sel_scen}"
+        title=f"Confusion Matrix - {sel_scen}"
     )
     fig_cm.update_traces(textfont_size=16)
     fig_cm.update_layout(height=450, coloraxis_showscale=False)
@@ -368,7 +363,7 @@ with tab2:
     )
     st.plotly_chart(fig_fi, use_container_width=True)
 
-# TAB 3: SIMULASI PREDIKSI & THRESHOLD TUNING 
+# Tab 3: Simulasi Prediksi & Threshold Tuning
 with tab3:
     st.subheader("1. Optimasi Probability Threshold (Strategi Operasional Telemarketing)")
     st.write("Geser ambang batas probabilitas untuk melihat dampaknya terhadap ketepatan panggilan (**Precision**) dan jumlah calon nasabah yang tertangkap (**Recall**).")
@@ -405,7 +400,7 @@ with tab3:
     col_p1, col_p2, col_p3 = st.columns(3)
 
     with col_p1:
-        st.markdown("**👤 Profil Demografis & Riwayat**")
+        st.markdown("**Profil Demografis & Riwayat**")
         raw_age = int(round(to_raw("age", float(row_input["age"].values[0]))))
         in_age = st.slider("Usia Nasabah (Tahun)", min_value=18, max_value=95, value=max(18, min(95, raw_age)))
         row_input["age"] = to_scaled("age", in_age)
@@ -430,7 +425,7 @@ with tab3:
             row_input["poutcome_success"] = 1 if in_pout else 0
 
     with col_p2:
-        st.markdown("**📞 Strategi & Kanal Komunikasi**")
+        st.markdown("**Strategi & Kanal Komunikasi**")
         raw_camp = int(round(to_raw("campaign", float(row_input["campaign"].values[0]))))
         in_camp = st.slider("Jumlah Panggilan di Kampanye Ini (Kali)", min_value=1, max_value=30, value=max(1, min(30, raw_camp)))
         row_input["campaign"] = to_scaled("campaign", in_camp)
@@ -450,7 +445,7 @@ with tab3:
             row_input["is_previously_contacted"] = 1 if in_prev else 0
 
     with col_p3:
-        st.markdown("**📈 Kondisi Makroekonomi**")
+        st.markdown("**Kondisi Makroekonomi**")
         raw_eur = float(to_raw("euribor3m", float(row_input["euribor3m"].values[0])))
         in_eur = st.slider("Suku Bunga Euribor 3 Bulan (%)", min_value=0.60, max_value=5.10, value=round(max(0.60, min(5.10, raw_eur)), 2), step=0.05)
         row_input["euribor3m"] = to_scaled("euribor3m", in_eur)
@@ -487,8 +482,8 @@ with tab3:
     with res_c2:
         st.markdown("### Hasil Keputusan & Rekomendasi Tindakan")
         if prob_yes >= thresh:
-            st.success(f"**REKOMENDASI: HUBUNGI NASABAH (YES)** — Probabilitas **{prob_yes*100:.2f}%** melampaui ambang batas **{thresh*100:.0f}%**.")
+            st.success(f"**REKOMENDASI: HUBUNGI NASABAH (YES)** - Probabilitas **{prob_yes*100:.2f}%** melampaui ambang batas **{thresh*100:.0f}%**.")
             st.write("Nasabah ini memiliki kecenderungan tinggi untuk membuka deposito berjangka. Prioritaskan penjadwalan panggilan oleh agen *telemarketing*.")
         else:
-            st.info(f"**REKOMENDASI: TUNDA / PRIORITAS RENDAH (NO)** — Probabilitas **{prob_yes*100:.2f}%** berada di bawah ambang batas **{thresh*100:.0f}%**.")
+            st.info(f"**REKOMENDASI: TUNDA / PRIORITAS RENDAH (NO)** - Probabilitas **{prob_yes*100:.2f}%** berada di bawah ambang batas **{thresh*100:.0f}%**.")
             st.write("Probabilitas konversi rendah. Mengalihkan panggilan ke nasabah berpeluang lebih tinggi akan menghemat waktu dan biaya operasional kampanye.")
