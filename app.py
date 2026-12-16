@@ -182,7 +182,7 @@ with tab1:
             st.plotly_chart(fig_cat, use_container_width=True)
 
         st.markdown("---")
-        st.markdown("### 4. Eksplorasi Fitur Numerik (Diagram Garis Tren Pola Yes vs No)")
+        st.markdown("### 4. Eksplorasi Fitur Numerik (Perbandingan Pola Distribusi Yes vs No)")
         num_cols = [c for c in df_raw.select_dtypes(include=[np.number]).columns.tolist() if c != "age"]
 
         if num_cols:
@@ -244,23 +244,41 @@ with tab1:
                         })
 
             df_line = pd.DataFrame(line_rows).sort_values("Nilai")
+            max_y = df_line["Proporsi Nasabah (%)"].max()
+            color_map = {
+                "Tidak Berlangganan (No)": "#3b528b",
+                "Berlangganan (Yes)": "#21918c"
+            }
 
-            fig_num = px.line(
-                df_line, x="Nilai", y="Proporsi Nasabah (%)", color="Status",
-                markers=True,
-                color_discrete_sequence=["#3b528b", "#21918c"],
-                title=f"Tren Distribusi Proporsi {format_feature_name(sel_num)} — Nasabah Yes vs No"
-            )
-            fig_num.update_traces(line=dict(width=3), marker=dict(size=8))
+            if len(unique_vals) <= 15:
+                # Variabel numerik diskrit (mis. previous, campaign) lebih akurat memakai Grouped Bar Chart
+                df_line["Nilai_Str"] = df_line["Nilai"].astype(str)
+                fig_num = px.bar(
+                    df_line, x="Nilai_Str", y="Proporsi Nasabah (%)", color="Status",
+                    barmode="group", text_auto=".1f",
+                    color_discrete_map=color_map,
+                    title=f"Distribusi Proporsi {format_feature_name(sel_num)} — Nasabah Yes vs No"
+                )
+            else:
+                # Variabel numerik kontinu memakai Line Chart dengan markers
+                fig_num = px.line(
+                    df_line, x="Nilai", y="Proporsi Nasabah (%)", color="Status",
+                    markers=True,
+                    color_discrete_map=color_map,
+                    title=f"Tren Distribusi Proporsi {format_feature_name(sel_num)} — Nasabah Yes vs No"
+                )
+                fig_num.update_traces(line=dict(width=3), marker=dict(size=8))
+
             fig_num.update_layout(
                 xaxis_title=format_feature_name(sel_num),
                 yaxis_title="Proporsi dalam Kelompok (%)",
-                height=430,
+                yaxis_range=[0, max_y * 1.25],
+                height=440,
                 legend=dict(orientation="h", y=1.08, x=0)
             )
             st.plotly_chart(fig_num, use_container_width=True)
             st.info(
-                f"**Keterangan Visualisasi:** Grafik garis/titik di atas menampilkan distribusi proporsi relatif (%) "
+                f"**Keterangan Visualisasi:** Grafik di atas menampilkan distribusi proporsi relatif (%) "
                 f"pada rentang utama data (**{df_clean_vis[sel_num].min():.2f} – {df_clean_vis[sel_num].max():.2f}**) "
                 f"dengan **tidak memasukkan nilai outlier ekstrem** agar pola perbandingan antara kelompok nasabah *Yes* dan *No* lebih mudah dipahami."
             )
@@ -380,7 +398,7 @@ with tab3:
     col_p1, col_p2, col_p3 = st.columns(3)
 
     with col_p1:
-        st.markdown("**👤 Profil Demografis & Riwayat**")
+        st.markdown("** Profil Demografis & Riwayat**")
         raw_age = int(round(to_raw("age", float(row_input["age"].values[0]))))
         in_age = st.slider("Usia Nasabah (Tahun)", min_value=18, max_value=95, value=max(18, min(95, raw_age)))
         row_input["age"] = to_scaled("age", in_age)
@@ -405,7 +423,7 @@ with tab3:
             row_input["poutcome_success"] = 1 if in_pout else 0
 
     with col_p2:
-        st.markdown("**📞 Strategi & Kanal Komunikasi**")
+        st.markdown("** Strategi & Kanal Komunikasi**")
         raw_camp = int(round(to_raw("campaign", float(row_input["campaign"].values[0]))))
         in_camp = st.slider("Jumlah Panggilan di Kampanye Ini (Kali)", min_value=1, max_value=30, value=max(1, min(30, raw_camp)))
         row_input["campaign"] = to_scaled("campaign", in_camp)
@@ -425,7 +443,7 @@ with tab3:
             row_input["is_previously_contacted"] = 1 if in_prev else 0
 
     with col_p3:
-        st.markdown("**📈 Kondisi Makroekonomi**")
+        st.markdown("** Kondisi Makroekonomi**")
         raw_eur = float(to_raw("euribor3m", float(row_input["euribor3m"].values[0])))
         in_eur = st.slider("Suku Bunga Euribor 3 Bulan (%)", min_value=0.60, max_value=5.10, value=round(max(0.60, min(5.10, raw_eur)), 2), step=0.05)
         row_input["euribor3m"] = to_scaled("euribor3m", in_eur)
